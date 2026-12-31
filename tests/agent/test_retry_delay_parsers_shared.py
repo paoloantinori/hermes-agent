@@ -103,3 +103,29 @@ def test_quota_429_naming_its_reset_waits_until_it_and_is_not_a_billing_wall(mon
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+@pytest.mark.parametrize("host_zone", ["UTC", "Asia/Tokyo"])
+def test_zone_word_after_a_full_reset_timestamp_is_read_on_any_host(monkeypatch, host_zone):
+    """ "resets at 2026-12-31 14:58:39 UTC" names a UTC instant (#180855): the word after a full date and time
+    counts as it does after a bare clock time, for both readers, and in Z.AI's sentence it wins over China time."""
+    monkeypatch.setenv("TZ", host_zone)
+    time.tzset()
+    try:
+        reset = datetime.now(UTC) + timedelta(hours=2)
+        messages = [f"{sentence} {reset:%Y-%m-%d %H:%M:%S} {zone_word}"
+                    for sentence in ("Rate limit exceeded. Your quota resets at",
+                                     "Usage limit reached for 5 hour. Your limit will reset at")
+                    for zone_word in ("UTC", "(UTC)", "utc.", "GMT", "(gmt)", "Z", "(Z)")]
+        # The start of another word, or the base of an offset this grammar cannot read, names no zone: the time
+        # keeps the meaning it had, the host's zone or China time in Z.AI's sentence.
+        china = f"{reset.astimezone(timezone(timedelta(hours=8))):%Y-%m-%d %H:%M:%S}"
+        for tail in ("zone unknown", "UTC+8", "UTC +8", "(UTC +8)", "UTC/GMT+8", "Z.AI plan", "z-ai/glm-5.2"):
+            messages += [f"Rate limit exceeded. Your quota resets at {reset.astimezone():%Y-%m-%d %H:%M:%S} {tail}",
+                         f"Usage limit reached for 5 hour. Your limit will reset at {china} {tail}"]
+        for message in messages:
+            assert abs(reset_delay_from_message(message) - 7200) < 30, message
+            assert abs(reset_instant_from_message(message) - reset.timestamp()) < 30, message
+    finally:
+        monkeypatch.undo()
+        time.tzset()
