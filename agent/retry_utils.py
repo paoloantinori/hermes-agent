@@ -95,11 +95,14 @@ _RESETS_IN_RE = re.compile(
     rf"(?:(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds){_UNIT_END})?"
     rf"(?:(\d+(?:\.\d+)?)\s*(?:ms|msec|milliseconds){_UNIT_END})?", re.IGNORECASE,
 )
-# A zone word after a full date and time ("... 03:00:00 UTC", "(GMT)", #180855) counts only when the text or the
-# sentence ends there, or a quote or bracket closes: followed by anything else ("UTC+8", "UTC (+8)", "GMT 08:00")
-# it may be the base of a zone this grammar cannot read, and the time keeps the meaning it had without it.
+# A zone word after a full date and time ("... 03:00:00 UTC", "(GMT)", #180855) counts only when the line ends
+# there, or sentence punctuation or a closing quote or bracket follows: before anything else ("UTC+8", "UTC (+8)",
+# "GMT 08:00") it may be the base of a zone this grammar cannot read, and the time keeps the meaning it had.
 _UTC_WORDS = frozenset({"UTC", "GMT", "Z"})
-_UTC_WORD_END = r"""(?=[ \t]*$|\.\s*(?:$|(?<=\s)[^\s\d+\-\u2212(])|["'}\])]+(?![\w+\-\u2212("'}\])]))"""
+_UTC_WORD_END = (
+    r"""(?=[ \t]*(?:$|\r?\n(?!\s*[+\-\u2212\d(]))"""
+    r"""|(?:[.,;!]["'}\])]*|["'}\])]+)(?![\w.,;!"'}\])])(?!\s*[+\-\u2212\d(]))"""
+)
 # "resets at 3:00 PM", "try again at 15:00 UTC", "rests until 2026-12-04T03:00:00Z": a stated instant.
 _RESETS_AT_RE = re.compile(
     r"(?:resets?|rests?|try\s+again|retry|available(?:\s+again)?)\s+(?:at|on|until)\s+"
