@@ -116,11 +116,12 @@ def test_zone_word_after_a_full_reset_timestamp_is_read_on_any_host(monkeypatch,
         messages = [f"{sentence} {reset:%Y-%m-%d %H:%M:%S} {zone_word}"
                     for sentence in ("Rate limit exceeded. Your quota resets at",
                                      "Usage limit reached for 5 hour. Your limit will reset at")
-                    for zone_word in ("UTC", "(UTC)", "utc.", "GMT", "(gmt)", "Z", "(Z)")]
-        # The start of another word, or the base of an offset this grammar cannot read, names no zone: the time
-        # keeps the meaning it had, the host's zone or China time in Z.AI's sentence.
+                    for zone_word in ("UTC", "(UTC)", "utc.", "GMT", "(GMT)", "UTC. Upgrade to continue", 'UTC"}')]
+        # Followed by anything but the end of the text or sentence, the word may be the base of a zone this grammar
+        # cannot read: the time keeps the meaning it had, the host's zone or China time in Z.AI's sentence.
         china = f"{reset.astimezone(timezone(timedelta(hours=8))):%Y-%m-%d %H:%M:%S}"
-        for tail in ("zone unknown", "UTC+8", "UTC +8", "(UTC +8)", "UTC/GMT+8", "Z.AI plan", "z-ai/glm-5.2"):
+        for tail in ("zone unknown", "UTC+8", "UTC +8", "UTC (+8)", "UTC/GMT+8", "GMT 08:00", "UTC (Asia/Shanghai)",
+                     "Z AI plan", "Z.AI plan", "z-ai/glm-5.2"):
             messages += [f"Rate limit exceeded. Your quota resets at {reset.astimezone():%Y-%m-%d %H:%M:%S} {tail}",
                          f"Usage limit reached for 5 hour. Your limit will reset at {china} {tail}"]
         for message in messages:

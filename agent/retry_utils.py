@@ -95,15 +95,16 @@ _RESETS_IN_RE = re.compile(
     rf"(?:(\d+(?:\.\d+)?)\s*(?:s|sec|secs|second|seconds){_UNIT_END})?"
     rf"(?:(\d+(?:\.\d+)?)\s*(?:ms|msec|milliseconds){_UNIT_END})?", re.IGNORECASE,
 )
-# A zone word after a full date and time ("... 03:00:00 UTC", "(GMT)", #180855) counts only when it stands alone:
-# not the start of another token ("Z.AI", "z-ai/glm") and not the base of an offset ("UTC+8", "UTC +8").
+# A zone word after a full date and time ("... 03:00:00 UTC", "(GMT)", #180855) counts only when the text or the
+# sentence ends there, or a quote or bracket closes: followed by anything else ("UTC+8", "UTC (+8)", "GMT 08:00")
+# it may be the base of a zone this grammar cannot read, and the time keeps the meaning it had without it.
 _UTC_WORDS = frozenset({"UTC", "GMT", "Z"})
-_UTC_WORD_END = r"(?![\w+\-/]|\.\w|[ \t]*[+-][ \t]*\d)"
+_UTC_WORD_END = r"""(?=[ \t]*$|\.\s*(?:$|(?<=\s)[^\s\d+\-\u2212(])|["'}\])]+(?![\w+\-\u2212("'}\])]))"""
 # "resets at 3:00 PM", "try again at 15:00 UTC", "rests until 2026-12-04T03:00:00Z": a stated instant.
 _RESETS_AT_RE = re.compile(
     r"(?:resets?|rests?|try\s+again|retry|available(?:\s+again)?)\s+(?:at|on|until)\s+"
     r"(?:(\d{4}-\d{2}-\d{2}[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)"
-    rf"(?:[ \t]*\(?(utc|gmt|z)\)?{_UTC_WORD_END})?"
+    rf"(?:[ \t]*(\((?:utc|gmt)\)|utc|gmt){_UTC_WORD_END})?"
     r"|(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?:\s*\(?(utc|gmt|z)\)?)?)(?![\d:])",
     re.IGNORECASE,
 )
@@ -209,7 +210,7 @@ _LIMIT_CONTEXT_RE = re.compile(r"rate[\s_-]?limit|limit|quota|usage|window", re.
 _ABSOLUTE_RESET_RE = re.compile(
     r"resets?\s+(?:at\s+)?(?:"
     r"(?P<iso>\d{4}-\d{2}-\d{2})[T ](?P<iso_time>\d{2}:\d{2}(?::\d{2})?)"
-    rf"(?P<iso_zone>Z|[+-]\d{{2}}:?\d{{2}}|[ \t]*(?:utc|gmt|z){_UTC_WORD_END})?"
+    rf"(?P<iso_zone>Z|[+-]\d{{2}}:?\d{{2}}|[ \t]*(?:utc|gmt){_UTC_WORD_END})?"
     r"|(?:(?P<mon>[a-z]{3})[a-z]*\.?\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?"
     r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<meridiem>am|pm)?)"
     r")(?:\s*\((?P<zone>[A-Za-z][A-Za-z0-9_+\-/]*)\))?",
@@ -325,8 +326,6 @@ def _absolute_reset_instant(match: "re.Match[str]", now: float) -> Optional[floa
         if designator:
             tzinfo = (UTC if designator.upper() in _UTC_WORDS
                       else datetime.strptime(designator.replace(":", ""), "%z").tzinfo)
-        elif (match.group("zone") or "").upper() in _UTC_WORDS:
-            tzinfo = UTC
         else:
             tzinfo = (None if match.group("zone") else _unstated_zone(match)) or _resolve_message_zone(match.group("zone"))
         if tzinfo is None:
